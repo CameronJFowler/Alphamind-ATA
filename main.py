@@ -23,6 +23,7 @@ load_dotenv()
 
 APP_NAME = "alphamind"
 
+# NOTE: Gemini 3.x is served from the "global" Vertex location, not us-central1.
 # Gemini 3.5 Flash: near-Pro reasoning with parallel agentic execution at Flash
 # cost, which is what this agent's tool-calling loop needs. Override with the
 # GEMINI_MODEL env var (e.g. "gemini-3.7-flash", the current newest Flash) without
@@ -37,7 +38,7 @@ GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash")
 # google-genai reads these env vars directly; setting them is all that is needed.
 USE_VERTEX = os.environ.get("GOOGLE_GENAI_USE_VERTEXAI", "").strip().upper() in ("1", "TRUE", "YES")
 if USE_VERTEX:
-    os.environ.setdefault("GOOGLE_CLOUD_LOCATION", "us-central1")
+    os.environ.setdefault("GOOGLE_CLOUD_LOCATION", "global")
 BACKEND = "Vertex AI" if USE_VERTEX else "Gemini API"
 
 st.set_page_config(
