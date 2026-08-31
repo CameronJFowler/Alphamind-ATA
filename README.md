@@ -22,12 +22,16 @@ Memory survives restarts, so the agent holds you to a position you took days ago
 
 ## Architecture
 
-```
-Streamlit UI  ->  ADK InMemoryRunner (per-user session)  ->  Gemini 3.5 Flash
-                            |                                      |
-                     session history                          tool calls
-                                                                   |
-                                              Firestore  +  SEC EDGAR and Yahoo Finance
+```mermaid
+flowchart TB
+  U[User] --> S[Streamlit UI on Cloud Run]
+  S --> R[ADK InMemoryRunner<br/>per-user session owns history]
+  R --> G[Gemini 3.5 Flash<br/>via Vertex AI]
+  G -->|tool calls| T{Agent tools}
+  T --> F[(Firestore<br/>thesis + risk profile)]
+  T --> E[SEC EDGAR<br/>10-K Item 1A]
+  T --> Y[Yahoo Finance<br/>quotes]
+  F -.persists across sessions.-> R
 ```
 
 The ADK session owns conversation history — the app sends only the new turn, so the prompt
