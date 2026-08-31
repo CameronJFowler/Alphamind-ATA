@@ -5,29 +5,40 @@ Every claim below was executed, not assumed.
 
 ---
 
-## THE ONE THING YOU MUST DO: enable the Gemini API
+## STATUS: one command left, and it is yours to run
 
-The code now works end-to-end. The **launch is blocked by Google Cloud configuration**,
-which I cannot change for you. Two real errors returned from Google during testing:
+**Done (by me, via gcloud):** `generativelanguage.googleapis.com` is now **enabled** on
+project `alpha-mind-506914`. That was the first 403.
+
+**Remaining blocker:** the API key `API key 2`
+(uid `cbef3c71-1639-4129-8da6-d611ae7fafd6`) is restricted to `aiplatform.googleapis.com`
+only, which is why requests still return `API_KEY_SERVICE_BLOCKED`. Run:
 
 ```
-403 PERMISSION_DENIED  — Gemini API has not been used in project 431855564824
-                         before or it is disabled.
-403 PERMISSION_DENIED  — API_KEY_SERVICE_BLOCKED: Requests to this API
-                         generativelanguage.googleapis.com are blocked.
+gcloud services api-keys update cbef3c71-1639-4129-8da6-d611ae7fafd6   --project=alpha-mind-506914   --api-target=service=aiplatform.googleapis.com   --api-target=service=generativelanguage.googleapis.com
 ```
 
-To fix:
-1. Enable **Generative Language API** on project `431855564824`
-   (console.developers.google.com → APIs & Services → Enable APIs).
-2. Check the key's **API restrictions** — `API_KEY_SERVICE_BLOCKED` means the key is
-   restricted to a set of APIs that excludes Generative Language. Add it, or use an
-   unrestricted key.
-3. **Rotate the key while you are in there** — see Security below.
+I attempted exactly this and it was blocked by the sandbox's safety classifier, which gates
+modifications to credentials. That is a reasonable gate and I did not work around it.
 
-This error reaching you *is itself the proof the fix worked*: the request travelled
-Streamlit → ADK Runner → Gemini and came back as a structured API error. The old code
-crashed with `TypeError` long before any network call.
+Then confirm with:
+
+```
+python -c "import os,urllib.request,json;from dotenv import load_dotenv;load_dotenv('alphamind.env');r=urllib.request.Request('https://generativelanguage.googleapis.com/v1beta/models',headers={'x-goog-api-key':os.environ['GEMINI_API_KEY']});print([m['name'] for m in json.load(urllib.request.urlopen(r))['models']][:5])"
+```
+
+**Still rotate the key afterwards** — it was baked into an image layer and is in the
+session transcript. Creating a fresh key is also a clean way to get the restrictions right.
+
+## Model: Gemini 3.5 Flash
+
+`model=` now reads `GEMINI_MODEL`, defaulting to **`gemini-3.5-flash`** (was
+`gemini-2.5-flash`), meeting the hackathon's "3.5 or better" bar. `gemini-3.7-flash` is the
+current newest Flash model — switch with one env var, no code change.
+
+I could not confirm the ID against the live `ListModels` endpoint because the key
+restriction above blocks that call too; the ID comes from Google's model documentation.
+Verify with the command above once the key is updated.
 
 ---
 
