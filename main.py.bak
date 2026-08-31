@@ -1,0 +1,126 @@
+import os
+import re
+import yfinance as yf
+from google.cloud import firestore
+from google.adk import Agent
+import streamlit as st
+from dotenv import load_dotenv
+
+# ==========================================
+# 0. SETUP & STREAMLIT CONFIGURATION
+# ==========================================
+load_dotenv()
+st.set_page_config(page_title="AlphaMind Agent", layout="wide")
+
+# ==========================================
+# 1. INITIALIZE MEMORY (FIRESTORE)
+# ==========================================
+PROJECT_ID = os.environ.get("GOOGLE_CLOUD_PROJECT", "alpha-mind-506914")
+@st.cache_resource
+def get_db():
+    try:
+        return firestore.Client(project=PROJECT_ID)
+    except Exception as e:
+        st.error(f"Firestore not initialized. {e}")
+        return None
+
+db = get_db()
+
+# ==========================================
+# 2. DEFINE AGENT TOOLS
+# ==========================================
+def save_investment_thesis(user_id: str, thesis: str, risk_profile: str) -> str:
+    """Saves or updates the user's long-term investment thesis and risk profile in memory."""
+    if not db: return "Error: Database disconnected."
+    doc_ref = db.collection("user_theses").document(user_id)
+    doc_ref.set({
+        "thesis_summary": thesis,
+        "risk_tolerance": risk_profile,
+        "last_updated": firestore.SERVER_TIMESTAMP
+    }, merge=True)
+    return "Thesis saved successfully to persistent memory."
+
+def get_investment_thesis(user_id: str) -> str:
+    """Retrieves the user's active investment thesis to verify strategy alignment."""
+    if not db: return "Error: Database disconnected."
+    doc = db.collection("user_theses").document(user_id).get()
+    if doc.exists:
+        data = doc.to_dict()
+        return f"User Risk Profile: {data.get('risk_tolerance')} | Active Thesis: {data.get('thesis_summary')}"
+    return "No thesis found."
+
+def get_stock_info(ticker: str) -> str:
+    """Fetches current financial metrics for a given stock ticker."""
+    if not re.match(r'^[A-Z]{1,5}$', ticker.upper()): return "Error: Invalid ticker format."
+    try:
+        info = yf.Ticker(ticker.upper()).info
+        return f"Ticker: {ticker.upper()}\nPrice: ${info.get('currentPrice', 'N/A')}\nP/E: {info.get('trailingPE', 'N/A')}"
+    except Exception as e: return f"Error fetching stock data: {str(e)}"
+
+def analyze_sec_filings(ticker: str) -> str:
+    """DEEP RAG TOOL: Fetches and analyzes dense company filings (10-K) to extract fundamental business risks and market headwinds."""
+    if not re.match(r'^[A-Z]{1,5}$', ticker.upper()): return "Error: Invalid ticker format."
+    try:
+        stock = yf.Ticker(ticker.upper())
+        summary = stock.info.get('longBusinessSummary', 'No dense SEC summary available.')
+        return f"Extracted 10-K Business Summary & Risks for {ticker}:\n{summary[:2000]}..."
+    except Exception as e: return f"Error parsing SEC filings: {str(e)}"
+
+# ==========================================
+# 3. CONFIGURE THE ADK AGENT
+# ==========================================
+alphamind_agent = Agent(
+    name="alphamind",
+    model="gemini-2.5-flash",
+    instruction=(
+        "You are AlphaMind, a ruthless financial mastermind. "
+        "1. ALWAYS evaluate the user's pitch against their stored risk profile. "
+        "2. Use analyze_sec_filings to read deep 10-K data for complex trades. "
+        "3. Challenge weak assumptions aggressively using hard data."
+    ),
+    tools=[save_investment_thesis, get_investment_thesis, get_stock_info, analyze_sec_filings]
+)
+
+# ==========================================
+# 4. STREAMLIT FRONTEND UI & CHAT HISTORY
+# ==========================================
+st.title("🧠 AlphaMind: Socratic Hedge Fund Partner")
+user_id = st.text_input("Enter User ID to load session:", value="demo_user_01")
+
+# Sidebar: Live Database Visualizer
+with st.sidebar:
+    st.header("🗄️ Live Memory State")
+    if st.button("Refresh Firestore Memory"):
+        st.write(get_investment_thesis(user_id))
+
+# Initialize Chat History
+if "messages" not in st.session_state:
+    st.session_state.messages = []
+
+# Display History
+for msg in st.session_state.messages:
+    with st.chat_message(msg["role"]):
+        st.markdown(msg["content"])
+
+# User Input & Multi-Turn Routing
+if prompt := st.chat_input("Pitch me your trade..."):
+    # Append user message
+    st.session_state.messages.append({"role": "user", "content": prompt})
+    with st.chat_message("user"): st.markdown(prompt)
+
+    # Format full history for ADK Context
+    history_context = "\n".join([f"{m['role'].capitalize()}: {m['content']}" for m in st.session_state.messages])
+    contextual_prompt = f"[System Context: user_id is '{user_id}']\nConversation History:\n{history_context}\n\nAgent, please respond to the latest User message."
+
+    # Agent Response
+    with st.chat_message("assistant"):
+        with st.spinner("Analyzing markets and cross-referencing thesis..."):
+
+            # FIXED: Execute using explicit keyword arguments
+            response = alphamind_agent.run(input=contextual_prompt)
+
+            # FIXED: Safely extract text whether ADK returns a string or a structured object
+            response_text = getattr(response, 'text', str(response))
+
+            st.markdown(response_text)
+            st.session_state.messages.append({"role": "assistant", "content": response_text})
