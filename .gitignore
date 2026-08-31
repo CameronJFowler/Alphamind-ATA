@@ -7,3 +7,4 @@ venv/
 alphamind.env
 .streamlit/secrets.toml
 *.bak
+SUBMIT.md
