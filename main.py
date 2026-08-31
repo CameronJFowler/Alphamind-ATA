@@ -4,6 +4,7 @@ import html
 import asyncio
 
 import yfinance as yf
+import edgar
 import streamlit as st
 from dotenv import load_dotenv
 from google.cloud import firestore
@@ -294,17 +295,41 @@ def get_stock_info(ticker: str) -> str:
     except Exception as e: return f"Error fetching stock data: {str(e)}"
 
 
+@st.cache_data(ttl=86400, show_spinner=False)
+def _cached_risk_factors(ticker: str):
+    """Cached a day - a 10-K does not change, and the filing is a multi-MB fetch."""
+    return edgar.get_risk_factors(ticker, max_chars=4000)
+
+
 def analyze_sec_filings(ticker: str) -> str:
-    """Returns the company's general business-description summary (from Yahoo Finance
-    profile data, NOT from an actual SEC 10-K filing). Use it for high-level context
-    about what the business does. It does NOT contain the 10-K Risk Factors section,
-    so never cite it as evidence of specific filed risks."""
+    """Retrieves the Risk Factors section (Item 1A) from the company's most recent
+    SEC 10-K filing, fetched live from the SEC EDGAR full-text archive. This is the
+    actual filed disclosure language, so it IS valid evidence of the specific risks
+    a company has formally disclosed. Cite the filing date when you use it."""
     if not TICKER_RE.match(ticker.upper()): return "Error: Invalid ticker format."
+    payload, err = _cached_risk_factors(ticker.upper())
+    if payload:
+        shown = len(payload["risk_factors"])
+        return (
+            f"SEC 10-K RISK FACTORS - {payload['company']} ({ticker.upper()})\n"
+            f"Filed {payload['filing_date']} | Source: {payload['url']}\n"
+            f"Showing {shown:,} of {payload['risk_chars_total']:,} characters "
+            f"of the filed Item 1A section.\n\n"
+            f"{payload['risk_factors']}"
+        )
+    # EDGAR unavailable: fall back, but label the source honestly so the model
+    # cannot present a marketing blurb as filed risk disclosure.
     try:
-        stock = yf.Ticker(ticker.upper())
-        summary = stock.info.get('longBusinessSummary', 'No business summary available.')
-        return f"Business description for {ticker.upper()} (source: Yahoo Finance profile, not a 10-K):\n{summary[:2000]}"
-    except Exception as e: return f"Error fetching business summary: {str(e)}"
+        summary = yf.Ticker(ticker.upper()).info.get(
+            "longBusinessSummary", "No business summary available."
+        )
+        return (
+            f"NOTE: Could not retrieve the SEC 10-K ({err}). The text below is a "
+            f"Yahoo Finance business description, NOT filed risk disclosure - do not "
+            f"cite it as 10-K risks.\n\n{summary[:1500]}"
+        )
+    except Exception as e:
+        return f"Could not retrieve SEC filing ({err}) or fallback summary ({e})."
 
 
 # ==========================================
@@ -318,7 +343,7 @@ def get_runner():
         instruction=(
             "You are AlphaMind, a ruthless financial mastermind. "
             "1. ALWAYS evaluate the user's pitch against their stored risk profile. "
-            "2. Use analyze_sec_filings for business context, but never claim it is 10-K risk data. "
+            "2. Use analyze_sec_filings to pull real Item 1A Risk Factors from the latest 10-K; cite the filing date. "
             "3. Challenge weak assumptions aggressively using hard data. "
             "Write in plain prose. Do not use emoji. "
             "Every user message is prefixed with the active user_id; pass that exact "

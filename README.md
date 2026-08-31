@@ -16,7 +16,7 @@ you saved previously, and argues with the pitch where it conflicts with them.
 | `save_investment_thesis` | Persists thesis + risk profile to Firestore |
 | `get_investment_thesis` | Recalls them to check strategy alignment |
 | `get_stock_info` | Live price and trailing P/E |
-| `analyze_sec_filings` | Company business description for context |
+| `analyze_sec_filings` | Real Item 1A Risk Factors from the latest SEC 10-K (live from EDGAR) |
 
 Memory survives restarts, so the agent holds you to a position you took days ago.
 
@@ -27,7 +27,7 @@ Streamlit UI  ->  ADK InMemoryRunner (per-user session)  ->  Gemini 3.5 Flash
                             |                                      |
                      session history                          tool calls
                                                                    |
-                                              Firestore  +  Yahoo Finance
+                                              Firestore  +  SEC EDGAR and Yahoo Finance
 ```
 
 The ADK session owns conversation history — the app sends only the new turn, so the prompt
@@ -61,6 +61,8 @@ or requests fail with `API_KEY_SERVICE_BLOCKED`.
 | `GEMINI_API_KEY` | — | Gemini API key (`GOOGLE_API_KEY` also works) |
 | `GOOGLE_CLOUD_PROJECT` | `alpha-mind-506914` | Firestore project |
 | `GEMINI_MODEL` | `gemini-3.5-flash` | Override to e.g. `gemini-3.7-flash` |
+| `GOOGLE_GENAI_USE_VERTEXAI` | unset | `TRUE` routes via Vertex AI (ADC / service account, no API key) |
+| `SEC_USER_AGENT` | placeholder | Your `Name email@domain` — SEC returns 403 without it |
 
 ## Deploying
 
