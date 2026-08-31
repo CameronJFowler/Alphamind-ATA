@@ -28,6 +28,17 @@ APP_NAME = "alphamind"
 # touching code.
 GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-3.5-flash")
 
+# Two supported backends, both allowed by the hackathon rules:
+#   Vertex AI   - GOOGLE_GENAI_USE_VERTEXAI=TRUE, billed to the Cloud project,
+#                 authenticated by ADC locally and by the service account on
+#                 Cloud Run (no API key in the environment at all).
+#   Gemini API  - an API key, billed to AI Studio prepay credits.
+# google-genai reads these env vars directly; setting them is all that is needed.
+USE_VERTEX = os.environ.get("GOOGLE_GENAI_USE_VERTEXAI", "").strip().upper() in ("1", "TRUE", "YES")
+if USE_VERTEX:
+    os.environ.setdefault("GOOGLE_CLOUD_LOCATION", "us-central1")
+BACKEND = "Vertex AI" if USE_VERTEX else "Gemini API"
+
 st.set_page_config(
     page_title="AlphaMind Terminal",
     layout="wide",
@@ -467,7 +478,7 @@ st.markdown(
     '<div class="am-masthead">'
     '<div class="am-brand"><div class="am-mark"></div>'
     '<div class="am-word">AlphaMind</div>'
-    '<div class="am-sub">Socratic Hedge Fund Partner</div></div>'
+    f'<div class="am-sub">{BACKEND} &middot; {GEMINI_MODEL}</div></div>'
     f'<div class="am-status"><span class="am-dot" style="background:{dot}"></span>'
     f'<span class="am-status-label">{status}</span></div>'
     "</div>",
