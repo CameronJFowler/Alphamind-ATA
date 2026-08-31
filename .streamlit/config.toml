@@ -1,0 +1,15 @@
+# Base theme. The fine-grained design system lives in the CSS block in main.py;
+# these values make Streamlit's own chrome match it instead of fighting it.
+[theme]
+base = "light"
+primaryColor = "#2563eb"
+backgroundColor = "#f9f9f7"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#09090b"
+font = "sans serif"
+
+[server]
+headless = true
+
+[browser]
+gatherUsageStats = false

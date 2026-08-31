@@ -1,0 +1,10 @@
+# Pinned against a verified-working set (all support Python >=3.10, matching the Dockerfile).
+# google-adk's API changed under this app once already (Agent.run), so do not unpin
+# without re-testing a real chat turn.
+google-adk==2.8.0
+google-genai==2.20.0
+google-cloud-firestore==2.29.0
+streamlit==1.54.0
+yfinance==1.2.0
+pydantic==2.12.5
+python-dotenv==1.2.2
