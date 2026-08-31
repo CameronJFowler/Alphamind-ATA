@@ -60,17 +60,20 @@ STYLES = """
 @import url('https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
 
 :root {
-  --page:#f9f9f7;
+  --page:#f7f8f9;
   --surface:#ffffff;
-  --surface-2:#f4f4f2;
-  --border:#e4e4e7;
-  --border-strong:#d4d4d8;
-  --ink:#09090b;
-  --ink-2:#52514e;
-  --muted:#898781;
+  --surface-2:#f2f4f6;
+  --border:#e6e8ec;
+  --border-strong:#d3d7de;
+  --ink:#0b0d11;
+  --ink-2:#4d525b;
+  --muted:#858b96;
   --accent:#2563eb;
+  --accent-soft:#eef3fd;
   --pos:#006300;
   --neg:#d03b3b;
+  --shadow:0 1px 2px rgba(11,13,17,.04), 0 1px 1px rgba(11,13,17,.03);
+  --radius:8px;
   --ui:'Geist',ui-sans-serif,-apple-system,'Segoe UI',sans-serif;
   --mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
 }
@@ -133,7 +136,9 @@ html, body, [class*="css"] { font-family: var(--ui); }
 /* ---------- stat tiles ---------- */
 .am-tiles { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:1px;
   background:var(--border); border:1px solid var(--border);
-  border-radius:6px; overflow:hidden; margin-bottom:8px; }
+  border-radius:var(--radius) var(--radius) 0 0; overflow:hidden;
+  box-shadow:var(--shadow); }
+@media (max-width:760px){ .am-tiles{grid-template-columns:repeat(2,minmax(0,1fr))} }
 .am-tile { background:var(--surface); padding:13px 15px 14px 15px; }
 .am-tile-k {
   font-family:var(--mono); font-size:10px; letter-spacing:.11em;
@@ -145,7 +150,8 @@ html, body, [class*="css"] { font-family: var(--ui); }
 .am-neg { color:var(--neg); }
 
 .am-spark { background:var(--surface); border:1px solid var(--border);
-  border-top:none; border-radius:0 0 6px 6px; padding:11px 15px 9px 15px; margin-bottom:22px; }
+  border-top:none; border-radius:0 0 var(--radius) var(--radius);
+  padding:12px 15px 10px; margin-bottom:24px; box-shadow:var(--shadow); }
 .am-spark-k {
   font-family:var(--mono); font-size:10px; letter-spacing:.11em;
   text-transform:uppercase; color:var(--muted); margin-bottom:8px;
@@ -202,11 +208,39 @@ html, body, [class*="css"] { font-family: var(--ui); }
 
 .stButton > button {
   width:100%; border:1px solid var(--border-strong); background:var(--surface);
-  color:var(--ink); border-radius:5px; font-family:var(--mono);
-  font-size:10.5px; letter-spacing:.11em; text-transform:uppercase;
-  font-weight:500; padding:8px 12px;
+  color:var(--ink-2); border-radius:6px; font-family:var(--mono);
+  font-size:10px; letter-spacing:.11em; text-transform:uppercase;
+  font-weight:500; padding:8px 12px; margin-top:10px;
+  transition:border-color .12s ease, color .12s ease, background .12s ease;
 }
-.stButton > button:hover { border-color:var(--accent); color:var(--accent); background:var(--surface); }
+.stButton > button:hover { border-color:var(--accent); color:var(--accent); background:var(--accent-soft); }
+.stButton > button:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+[data-testid="stSidebar"] input:focus { border-color:var(--accent) !important; }
+@media (prefers-reduced-motion:reduce){ *{transition:none !important} }
+
+/* ---------- memory card ---------- */
+.am-card {
+  border:1px solid var(--border); border-radius:var(--radius);
+  background:var(--surface); box-shadow:var(--shadow);
+  padding:14px 15px 15px;
+}
+.am-card-top {
+  display:flex; align-items:center; justify-content:space-between;
+  gap:8px; margin-bottom:13px;
+}
+.am-chip {
+  font-family:var(--mono); font-size:9px; font-weight:600; letter-spacing:.11em;
+  text-transform:uppercase; color:var(--accent); background:var(--accent-soft);
+  border-radius:4px; padding:3px 7px;
+}
+.am-stamp {
+  font-family:var(--mono); font-size:9.5px; color:var(--muted);
+  letter-spacing:.03em; text-align:right;
+}
+.am-risk {
+  font-family:var(--mono); font-size:13.5px; font-weight:500;
+  color:var(--ink); text-transform:capitalize; margin-top:3px;
+}
 
 /* ---------- memory readout ---------- */
 .am-kv { border:1px solid var(--border); border-radius:6px; overflow:hidden; }
@@ -220,8 +254,9 @@ html, body, [class*="css"] { font-family: var(--ui); }
 .am-kv-v-mono { font-family:var(--mono); font-size:12px; color:var(--ink); }
 
 .am-empty {
-  font-family:var(--mono); font-size:11px; color:var(--muted);
-  border:1px dashed var(--border-strong); border-radius:6px; padding:13px;
+  font-size:12px; line-height:1.55; color:var(--muted);
+  background:var(--surface-2); border:1px solid var(--border);
+  border-radius:var(--radius); padding:13px 14px;
 }
 
 /* ---------- disclaimer ---------- */
@@ -383,7 +418,35 @@ def ask_agent(user_id: str, session_id: str, text: str) -> str:
 
 
 # ==========================================
-# 5. MARKET DATA PANEL
+# 5. MEMORY READOUT
+# ==========================================
+@st.cache_data(ttl=20, show_spinner=False)
+def load_thesis(user_id: str):
+    """Returns (doc_dict|None, state) where state is ok|empty|offline|invalid.
+    Cached briefly because Streamlit reruns the whole script on every keystroke."""
+    if not valid_user_id(user_id):
+        return None, "invalid"
+    if db is None:
+        return None, "offline"
+    try:
+        doc = db.collection("user_theses").document(user_id).get()
+    except Exception:
+        return None, "offline"
+    if not doc.exists:
+        return None, "empty"
+    return doc.to_dict(), "ok"
+
+
+def fmt_stamp(ts) -> str:
+    """Firestore returns a timezone-aware datetime; render it as a short UTC stamp."""
+    try:
+        return ts.strftime("%d %b %Y, %H:%M UTC")
+    except Exception:
+        return "just now"
+
+
+# ==========================================
+# 6. MARKET DATA PANEL
 # ==========================================
 @st.cache_data(ttl=300, show_spinner=False)
 def load_quote(ticker: str):
@@ -467,32 +530,42 @@ with st.sidebar:
     ticker = st.text_input("Ticker", value="AAPL").strip().upper()
 
     st.markdown('<div class="am-section">Persistent Memory</div>', unsafe_allow_html=True)
-    if st.button("Load thesis"):
-        st.session_state.show_thesis = True
 
-    if st.session_state.get("show_thesis"):
-        if not valid_user_id(user_id):
-            st.markdown('<div class="am-empty">Invalid user ID.</div>', unsafe_allow_html=True)
-        elif db is None:
-            st.markdown('<div class="am-empty">Database disconnected.</div>', unsafe_allow_html=True)
-        else:
-            doc = db.collection("user_theses").document(user_id).get()
-            if doc.exists:
-                d = doc.to_dict()
-                st.markdown(
-                    '<div class="am-kv">'
-                    '<div class="am-kv-row"><div class="am-kv-k">Risk tolerance</div>'
-                    f'<div class="am-kv-v-mono">{html.escape(str(d.get("risk_tolerance", "--")))}</div></div>'
-                    '<div class="am-kv-row"><div class="am-kv-k">Active thesis</div>'
-                    f'<div class="am-kv-v">{html.escape(str(d.get("thesis_summary", "--")))}</div></div>'
-                    "</div>",
-                    unsafe_allow_html=True,
-                )
-            else:
-                st.markdown(
-                    '<div class="am-empty">No thesis stored for this user.</div>',
-                    unsafe_allow_html=True,
-                )
+    # Loaded automatically on every render - the memory is the product, so it
+    # should never be behind a button. Cached briefly so reruns (every keystroke
+    # in a text box) don't each hit Firestore.
+    thesis, thesis_state = load_thesis(user_id)
+
+    if thesis_state == "invalid":
+        st.markdown('<div class="am-empty">Enter a valid user ID.</div>', unsafe_allow_html=True)
+    elif thesis_state == "offline":
+        st.markdown('<div class="am-empty">Memory offline.</div>', unsafe_allow_html=True)
+    elif thesis_state == "empty":
+        st.markdown(
+            '<div class="am-empty">Nothing stored yet. Tell AlphaMind your thesis '
+            "and risk tolerance and it will persist here.</div>",
+            unsafe_allow_html=True,
+        )
+    else:
+        risk = html.escape(str(thesis.get("risk_tolerance", "--")))
+        summary = html.escape(str(thesis.get("thesis_summary", "--")))
+        st.markdown(
+            '<div class="am-card">'
+            '<div class="am-card-top">'
+            '<span class="am-chip">Active</span>'
+            f'<span class="am-stamp">{html.escape(fmt_stamp(thesis.get("last_updated")))}</span>'
+            "</div>"
+            '<div class="am-kv-k">Risk tolerance</div>'
+            f'<div class="am-risk">{risk}</div>'
+            '<div class="am-kv-k" style="margin-top:13px">Active thesis</div>'
+            f'<div class="am-kv-v">{summary}</div>'
+            "</div>",
+            unsafe_allow_html=True,
+        )
+
+    if st.button("Refresh memory"):
+        load_thesis.clear()
+        st.rerun()
 
 # ---- Masthead ----
 if db is None:
@@ -622,5 +695,9 @@ if prompt:
                 response_text = f"Agent error: {type(e).__name__}: {e}"
         st.markdown(response_text)
         st.session_state.messages.append({"role": "assistant", "content": response_text})
+        # The turn may have written a new thesis; drop the cache and repaint the
+        # sidebar so saved memory appears immediately rather than 20s later.
+        load_thesis.clear()
+        st.rerun()
 
 render_disclaimer()
